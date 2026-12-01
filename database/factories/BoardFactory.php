@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Project;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,7 +18,9 @@ class BoardFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'title' => fake()->words(2, true),
+            'type' => 'scrum',
+            'project_id' => Project::factory(),
         ];
     }
 }

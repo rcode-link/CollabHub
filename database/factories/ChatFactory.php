@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,7 +18,9 @@ class ChatFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'title' => fake()->words(2, true),
+            'chatable_type' => User::class,
+            'chatable_id' => User::factory(),
         ];
     }
 }

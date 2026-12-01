@@ -126,6 +126,8 @@ class ChatController extends Controller
      */
     public function show(Request $request, Chat $chat): ChatResource
     {
+        $this->authorize('view', $chat);
+
         $chat->load([
             'users' => function ($builder) {
                 $builder->whereNot('user_id', Auth::id())->limit(2);
@@ -178,6 +180,8 @@ class ChatController extends Controller
 
     public function unmute(Chat $chat): JsonResponse
     {
+        $this->authorize('view', $chat);
+
         $chat->users()->updateExistingPivot(Auth::id(), ['muted_until' => null]);
 
         return response()->json(['muted' => false]);
@@ -185,6 +189,8 @@ class ChatController extends Controller
 
     public function users(Chat $chat): JsonResponse
     {
+        $this->authorize('view', $chat);
+
         return response()->json(['data' => $chat->users()->get()->map(fn ($u) => [
             'id' => $u->id,
             'name' => $u->name,
@@ -229,6 +235,8 @@ class ChatController extends Controller
      */
     public function update(UpdateChatRequest $request, Chat $chat): JsonResponse
     {
+        $this->authorize('update', $chat);
+
         if ($request->has('title')) {
             $chat->update(['title' => $request->title]);
         }
@@ -251,6 +259,8 @@ class ChatController extends Controller
      */
     public function destroy(Chat $chat): Response
     {
+        $this->authorize('delete', $chat);
+
         $chat->messages()->each(function ($message) {
             $message->messageReactions()->delete();
             $message->media()->each(fn ($m) => $m->delete());

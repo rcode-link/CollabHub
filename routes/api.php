@@ -226,9 +226,11 @@ Route::middleware('throttle:10,1')->group(function () {
 Route::post('/forgot-password', ForgotPasswordController::class)->name('api.forgot-password');
 Route::post('/reset-password', ResetPasswordController::class)->name('api.reset-password');
 // Video call public routes (guests + authenticated)
-Route::get('/video-call/{video}/join', [VideoCallController::class, 'getVideoCallToken'])->name('api.get.getVideoCallToken');
-Route::put('/video-call/{video}/join', [VideoCallController::class, 'getVideoCallToken'])->name('api.put.getVideoCallToken');
-Route::post('/video-call/{slug}/request', [VideoCallController::class, 'createJoinRequest'])->name('api.videoCall.createRequest');
-Route::get('/video-call/{slug}/request/{id}', [VideoCallController::class, 'getRequestStatus'])->name('api.videoCall.requestStatus');
+Route::middleware('throttle:30,1')->group(function () {
+    Route::get('/video-call/{video}/join', [VideoCallController::class, 'getVideoCallToken'])->name('api.get.getVideoCallToken');
+    Route::put('/video-call/{video}/join', [VideoCallController::class, 'getVideoCallToken'])->name('api.put.getVideoCallToken');
+    Route::post('/video-call/{slug}/request', [VideoCallController::class, 'createJoinRequest'])->name('api.videoCall.createRequest');
+});
+Route::get('/video-call/{slug}/request/{id}', [VideoCallController::class, 'getRequestStatus'])->middleware('throttle:60,1')->name('api.videoCall.requestStatus');
 Route::post('/webhooks/ingest/{token}', WebhookIngestController::class)->middleware('throttle:60,1')->name('api.webhooks.ingest');
 Route::post('/webhook', [PusherController::class, 'webhook'])->name('api.webhook');

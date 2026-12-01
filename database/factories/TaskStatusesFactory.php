@@ -17,7 +17,12 @@ class TaskStatusesFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'title' => fake()->word(),
+            'color' => '#FFA500',
+            'open' => true,
+            'order' => 1,
+            'project_id' => null,
+            'board_id' => null,
         ];
     }
 }

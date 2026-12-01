@@ -3,6 +3,7 @@
 use App\Helpers\Socket\BroadcastCustom;
 use App\Models\Chat;
 use App\Models\User;
+use App\Models\VideoCalls;
 
 /*
 |--------------------------------------------------------------------------
@@ -40,7 +41,7 @@ BroadcastCustom::getInstance()->channel('start-call.*', function (User $user, $c
 });
 
 BroadcastCustom::getInstance()->channel('video-call.*', function (User $user, $slug) {
-    return true;
+    return VideoCalls::whereSlug($slug)->first()?->isParticipant($user->id) ?? false;
 });
 
 BroadcastCustom::getInstance()->channel('collaboration.*', function (User $user, $documentId) {

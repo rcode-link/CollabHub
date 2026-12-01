@@ -2,6 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Models\Project;
+use App\Models\TaskType;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,10 +20,12 @@ class TaskFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => $this->faker->sentence,
-            'task_id' => $this->faker->slug(6),
-            'created_by' => 1,
-            'description' => $this->faker->sentences(5),
+            'name' => fake()->sentence(),
+            'description' => null,
+            'task_id' => fake()->unique()->bothify('TASK-####'),
+            'created_by' => User::factory(),
+            'project_id' => Project::factory(),
+            'type_id' => TaskType::factory(),
         ];
     }
 }

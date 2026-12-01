@@ -72,6 +72,25 @@ class VideoCalls extends Model
         return $this->hasMany(VideoCallRequest::class, 'video_call_id');
     }
 
+    /**
+     * Invited users of a chat call, or the organiser and invitees of an event call.
+     */
+    public function isParticipant(int $userId): bool
+    {
+        if (in_array($userId, $this->users ?? [])) {
+            return true;
+        }
+
+        if ($this->callable_type === Event::class) {
+            $event = $this->callable;
+
+            return $event !== null
+                && ((int) $event->user_id === $userId || $event->user()->whereKey($userId)->exists());
+        }
+
+        return false;
+    }
+
     private function getRoom($slug)
     {
 

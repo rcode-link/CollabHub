@@ -3,63 +3,52 @@
 namespace App\Policies;
 
 use App\Models\Chat;
+use App\Models\Task;
 use App\Models\User;
+use Illuminate\Support\Facades\Gate;
 
 class ChatPolicy
 {
     /**
-     * Determine whether the user can view any models.
-     */
-    public function viewAny(User $user): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can view the model.
+     * Members can read a chat. Task comment chats are also readable by anyone who can view the task's project.
      */
     public function view(User $user, Chat $chat): bool
     {
-        //
+        return $this->isMember($user, $chat) || $this->canViewTaskProject($user, $chat);
     }
 
     /**
-     * Determine whether the user can create models.
+     * Posting follows read access; commenting on a task subscribes the author to its chat.
      */
-    public function create(User $user): bool
+    public function sendMessage(User $user, Chat $chat): bool
     {
-        //
+        return $this->view($user, $chat);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Chat $chat): bool
     {
-        //
+        return $this->isMember($user, $chat);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
     public function delete(User $user, Chat $chat): bool
     {
-        //
+        return $this->isMember($user, $chat);
     }
 
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Chat $chat): bool
+    private function isMember(User $user, Chat $chat): bool
     {
-        //
+        return $chat->users()->whereKey($user->id)->exists();
     }
 
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Chat $chat): bool
+    private function canViewTaskProject(User $user, Chat $chat): bool
     {
-        //
+        if ($chat->chatable_type !== Task::class) {
+            return false;
+        }
+
+        $projectId = Task::query()->whereKey($chat->chatable_id)->value('project_id');
+
+        return $projectId !== null
+            && Gate::forUser($user)->allows('check-permission', [(int) $projectId, 'can-view-project']);
     }
 }

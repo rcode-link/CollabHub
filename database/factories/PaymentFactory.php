@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Invoice;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,7 +18,9 @@ class PaymentFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'invoice_id' => Invoice::factory(),
+            'value' => 1000,
+            'date' => now(),
         ];
     }
 }

@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CalendarController;
-use App\Http\Controllers\VideoCallController;
 use App\Http\Middleware\SignedRouteMiddleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -173,8 +172,6 @@ Route::any('/cal/calendar/{path?}', function (Request $request, $path = null) {
 })->where('path', '.*');
 
 Route::match(['PROPFIND', 'GET'], '/calendar', [CalendarController::class, 'calDav'])->middleware('auth.basic');
-
-Route::get('/video-call/{video}/join', [VideoCallController::class, 'getVideoCallToken']);
 
 Route::middleware([\App\Http\Middleware\FrontendEnv::class])->group(function () {
 

@@ -17,7 +17,9 @@ class RoleFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'title' => fake()->jobTitle(),
+            'can_be_changed' => true,
+            'is_visible' => true,
         ];
     }
 }

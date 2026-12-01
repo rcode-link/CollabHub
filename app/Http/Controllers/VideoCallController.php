@@ -13,6 +13,7 @@ use App\Events\VideoCallJoinRequest;
 use App\Helpers\Enums\ChatTypes;
 use App\Models\Chat;
 use App\Models\ChatMessage;
+use App\Models\VideoCallRequest;
 use App\Models\VideoCalls;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -24,7 +25,8 @@ class VideoCallController extends Controller
 {
     public function startVideoCall(Request $request, $chat)
     {
-        $chatData = Chat::with('users')->where('id', $chat)->first();
+        $chatData = Chat::with('users')->findOrFail($chat);
+        $this->authorize('view', $chatData);
 
         $title = $chatData->type === ChatTypes::USER->value ? $chatData->users->pluck('name')->join('-').Carbon::now() : $chatData->title;
 
@@ -58,43 +60,17 @@ class VideoCallController extends Controller
 
         abort_if(! $video->canIJoinVideoCall($request->get('currentTime'), $user), 500, 'Call is not available');
 
-        // Invited users get a token immediately
-        if (in_array($user['id'], $video->users ?? [])) {
+        if ($this->isAuthenticated($user) && $video->isParticipant($user['id'])) {
             return response()->json(['token' => $this->generateToken($user, $video)]);
         }
 
-        // Non-invited users must go through the waiting room
-        $existing = $video->joinRequests()
-            ->where(function ($q) use ($user) {
-                if (is_numeric($user['id'])) {
-                    $q->where('user_id', $user['id']);
-                } else {
-                    $q->where('name', $user['name'])->whereNull('user_id');
-                }
-            })
-            ->whereIn('status', ['pending', 'approved'])
-            ->first();
+        $joinRequest = $this->findOrCreateJoinRequest($video, $user);
 
-        // If there's an approved request, issue the token
-        if ($existing && $existing->status === 'approved') {
+        if ($joinRequest->status === 'approved') {
             return response()->json(['token' => $this->generateToken($user, $video)]);
         }
 
-        // If already pending, return the same request
-        if ($existing && $existing->status === 'pending') {
-            return response()->json(['status' => 'pending', 'request_id' => $existing->id], 202);
-        }
-
-        // Create a new pending request
-        $joinRequest = $video->joinRequests()->create([
-            'name' => $user['name'],
-            'user_id' => is_numeric($user['id']) ? $user['id'] : null,
-            'status' => 'pending',
-        ]);
-
-        VideoCallJoinRequest::dispatch($video->slug, $joinRequest);
-
-        return response()->json(['status' => 'pending', 'request_id' => $joinRequest->id], 202);
+        return response()->json($this->joinRequestPayload($joinRequest), 202);
     }
 
     public function createJoinRequest(Request $request, $slug)
@@ -103,39 +79,17 @@ class VideoCallController extends Controller
 
         $video = VideoCalls::whereSlug($slug)->where('is_active', true)->firstOrFail();
 
-        $existing = $video->joinRequests()
-            ->where(function ($q) use ($user) {
-                if (is_numeric($user['id'])) {
-                    $q->where('user_id', $user['id']);
-                } else {
-                    $q->where('name', $user['name'])->whereNull('user_id');
-                }
-            })
-            ->whereIn('status', ['pending', 'approved'])
-            ->first();
+        $joinRequest = $this->findOrCreateJoinRequest($video, $user);
 
-        if ($existing) {
-            return response()->json([
-                'status' => $existing->status,
-                'request_id' => $existing->id,
-            ], $existing->status === 'approved' ? 200 : 202);
-        }
-
-        $joinRequest = $video->joinRequests()->create([
-            'name' => $user['name'],
-            'user_id' => is_numeric($user['id']) ? $user['id'] : null,
-            'status' => 'pending',
-        ]);
-
-        VideoCallJoinRequest::dispatch($video->slug, $joinRequest);
-
-        return response()->json(['status' => 'pending', 'request_id' => $joinRequest->id], 202);
+        return response()->json($this->joinRequestPayload($joinRequest), $joinRequest->status === 'approved' ? 200 : 202);
     }
 
-    public function getRequestStatus($slug, $id)
+    public function getRequestStatus(Request $request, $slug, $id)
     {
         $video = VideoCalls::whereSlug($slug)->where('is_active', true)->firstOrFail();
         $joinRequest = $video->joinRequests()->findOrFail($id);
+
+        abort_unless($joinRequest->hasSecret((string) $request->query('secret', '')), 404);
 
         $data = [
             'status' => $joinRequest->status,
@@ -155,7 +109,7 @@ class VideoCallController extends Controller
 
     public function listPendingRequests($slug)
     {
-        $video = VideoCalls::whereSlug($slug)->where('is_active', true)->firstOrFail();
+        $video = $this->activeCallForParticipant($slug);
 
         $requests = $video->joinRequests()
             ->where('status', 'pending')
@@ -167,7 +121,7 @@ class VideoCallController extends Controller
 
     public function approveRequest($slug, $id)
     {
-        $video = VideoCalls::whereSlug($slug)->where('is_active', true)->firstOrFail();
+        $video = $this->activeCallForParticipant($slug);
         $joinRequest = $video->joinRequests()->where('status', 'pending')->findOrFail($id);
 
         $joinRequest->update(['status' => 'approved']);
@@ -179,7 +133,7 @@ class VideoCallController extends Controller
 
     public function denyRequest($slug, $id)
     {
-        $video = VideoCalls::whereSlug($slug)->where('is_active', true)->firstOrFail();
+        $video = $this->activeCallForParticipant($slug);
         $joinRequest = $video->joinRequests()->where('status', 'pending')->findOrFail($id);
 
         $joinRequest->update(['status' => 'denied']);
@@ -187,6 +141,62 @@ class VideoCallController extends Controller
         VideoCallJoinDenied::dispatch($joinRequest);
 
         return response()->json(['status' => 'denied']);
+    }
+
+    private function activeCallForParticipant(string $slug): VideoCalls
+    {
+        $video = VideoCalls::whereSlug($slug)->where('is_active', true)->with('callable')->firstOrFail();
+
+        abort_unless($video->isParticipant((int) Auth::id()), 403);
+
+        return $video;
+    }
+
+    /**
+     * Signed-in users resume their own open request; guests always get a new one,
+     * since a display name proves nothing about who is asking.
+     *
+     * @param  array{id: int|string, name: string}  $user
+     */
+    private function findOrCreateJoinRequest(VideoCalls $video, array $user): VideoCallRequest
+    {
+        $existing = $this->isAuthenticated($user)
+            ? $video->joinRequests()->where('user_id', $user['id'])->whereIn('status', ['pending', 'approved'])->first()
+            : null;
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $joinRequest = $video->joinRequests()->create([
+            'name' => $user['name'],
+            'user_id' => $this->isAuthenticated($user) ? $user['id'] : null,
+            'status' => 'pending',
+        ]);
+
+        VideoCallJoinRequest::dispatch($video->slug, $joinRequest);
+
+        return $joinRequest;
+    }
+
+    /**
+     * @return array{status: string, request_id: int, secret: string}
+     */
+    private function joinRequestPayload(VideoCallRequest $joinRequest): array
+    {
+        return [
+            'status' => $joinRequest->status,
+            'request_id' => $joinRequest->id,
+            'secret' => $joinRequest->issueSecret(),
+        ];
+    }
+
+    /**
+     * @param  array{id: int|string, name: string}  $user
+     */
+    private function isAuthenticated(array $user): bool
+    {
+        return is_int($user['id']);
     }
 
     private function resolveUser(Request $request): array
@@ -203,7 +213,7 @@ class VideoCallController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => ['required', 'string'],
+            'name' => ['required', 'string', 'max:100'],
         ]);
 
         return ['id' => Str::random(15), 'name' => $validated['name']];
@@ -213,7 +223,7 @@ class VideoCallController extends Controller
     {
         $tokenOptions = (new AccessTokenOptions)
             ->setIdentity((string) $user['id'])
-            ->setTtl(86400000)
+            ->setTtl(6 * 60 * 60)
             ->setName($user['name']);
 
         $videoGrant = (new VideoGrant)

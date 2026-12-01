@@ -17,7 +17,8 @@ class BillingItemFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'title' => fake()->words(2, true),
+            'price' => fake()->numberBetween(10, 500),
         ];
     }
 }

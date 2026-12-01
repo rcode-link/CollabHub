@@ -30,6 +30,7 @@ const joining = ref(false);
 // Waiting room state
 const waitingRoom = ref(null); // null | 'waiting' | 'denied'
 const requestId = ref(null);
+const requestSecret = ref(null);
 let pollInterval = null;
 
 const initials = () => {
@@ -96,7 +97,8 @@ const pollRequestStatus = () => {
     pollInterval = setInterval(async () => {
         try {
             const res = await window.axios.get(
-                `/api/v1/video-call/${videoCallStore.videoId}/request/${requestId.value}`
+                `/api/v1/video-call/${videoCallStore.videoId}/request/${requestId.value}`,
+                { params: { secret: requestSecret.value } }
             );
             if (res.data.status === 'approved') {
                 stopPolling();
@@ -122,7 +124,8 @@ const listenForApproval = () => {
             stopPolling();
             try {
                 const res = await window.axios.get(
-                    `/api/v1/video-call/${videoCallStore.videoId}/request/${requestId.value}`
+                    `/api/v1/video-call/${videoCallStore.videoId}/request/${requestId.value}`,
+                    { params: { secret: requestSecret.value } }
                 );
                 if (res.data.token) {
                     model.token = res.data.token;
@@ -157,6 +160,7 @@ const load = () => {
                 // Waiting room
                 waitingRoom.value = 'waiting';
                 requestId.value = res.data.request_id;
+                requestSecret.value = res.data.secret;
                 pollRequestStatus();
                 listenForApproval();
             }
@@ -174,6 +178,7 @@ const goBack = () => {
 const retryJoin = () => {
     waitingRoom.value = null;
     requestId.value = null;
+    requestSecret.value = null;
     joining.value = false;
 };
 </script>

@@ -34,7 +34,7 @@ class BroadcastCustom
         self::$lastChannelName = $chanelName;
         $chanelInfo = new ChanelInfo;
         $chanelInfo->chanelName = $chanelName;
-        $chanelInfo->chanelNameRegex = preg_replace("(\*|{\w+})", "(\w+)", $chanelName);
+        $chanelInfo->chanelNameRegex = preg_replace("(\*|{\w+})", "([\w-]+)", $chanelName);
         $chanelInfo->callbackFunction = $callback;
         $chanelInfo->middleware = [];
         self::$channels[$chanelName] = $chanelInfo;

@@ -17,7 +17,9 @@ class CurrencyFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'currency' => fake()->unique()->randomElement(['EUR', 'USD', 'BAM', 'GBP', 'CHF', 'JPY', 'SEK', 'NOK']),
+            'iso' => 'EUR',
+            'format' => 'en_US',
         ];
     }
 }

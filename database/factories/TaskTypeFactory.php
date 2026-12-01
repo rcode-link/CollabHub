@@ -17,7 +17,8 @@ class TaskTypeFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'title' => fake()->word(),
+            'colour' => '#4A90E2',
         ];
     }
 }

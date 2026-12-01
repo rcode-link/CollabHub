@@ -25,6 +25,8 @@ class ChatMessageController extends Controller
      */
     public function index(Request $request, Chat $chat)
     {
+        $this->authorize('view', $chat);
+
         $chat->numberOfUnreadMessages()->update([
             'reaction' => 'seen',
         ]);
@@ -39,6 +41,8 @@ class ChatMessageController extends Controller
 
     public function store(ChatMessageCreateRequest $request, Chat $chat)
     {
+        $this->authorize('sendMessage', $chat);
+
         $data['message'] = json_decode($request->get('message'));
         $data['parent_id'] = $request->get('parent_id');
         $data['comment_id'] = $request->get('comment_id');
@@ -89,6 +93,8 @@ class ChatMessageController extends Controller
 
     public function search(Request $request, Chat $chat): AnonymousResourceCollection
     {
+        $this->authorize('view', $chat);
+
         $q = trim($request->get('q', ''));
 
         if (strlen($q) < 2) {
